@@ -1,0 +1,22 @@
+# ZORA · Postgres + PostGIS (obe šeme se primenjuju automatski pri prvom dizanju)
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: zora_db
+    environment:
+      POSTGRES_DB: zora
+      POSTGRES_USER: zora
+      POSTGRES_PASSWORD: zora
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/02-step3.sql:/docker-entrypoint-initdb.d/02-step3.sql:ro
+      - zora_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zora -d zora"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  zora_pg:

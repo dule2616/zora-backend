@@ -1,0 +1,50 @@
+# ZORA · PRODUKCIJA — baza + API + Caddy (automatski HTTPS)
+# Pokretanje:  docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-zora}
+      POSTGRES_USER: ${POSTGRES_USER:-zora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?postavi u .env}
+    volumes:
+      - ./db/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/02-step3.sql:/docker-entrypoint-initdb.d/02-step3.sql:ro
+      - zora_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zora} -d ${POSTGRES_DB:-zora}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build: { context: ., dockerfile: Dockerfile }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-zora}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-zora}
+      API_KEY: ${API_KEY:?postavi u .env}
+      JWT_SECRET: ${JWT_SECRET:?postavi u .env}
+      JWT_EXPIRES: ${JWT_EXPIRES:-30d}
+      PORT: 4000
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      db: { condition: service_healthy }
+    expose: ["4000"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?postavi svoj domen u .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+
+volumes:
+  zora_pg:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZORA · Admin lokacija</title>
+<style>
+  :root{ --navy:#163150; --red:#C1121F; --gold:#C79A3F; --bg:#F4F1EA; --line:#E2DACA; --ink:#1f2a37; }
+  *{box-sizing:border-box} body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--navy);color:#fff;padding:14px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;letter-spacing:.12em;color:var(--gold)}
+  header input{padding:7px 10px;border-radius:8px;border:1px solid #33506f;min-width:220px}
+  .wrap{max-width:1000px;margin:18px auto;padding:0 16px}
+  .bar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  button{cursor:pointer;border:0;border-radius:8px;padding:8px 14px;font-weight:600}
+  .primary{background:var(--red);color:#fff} .ghost{background:#fff;border:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+  th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);font-size:13.5px}
+  th{background:#fbf9f4;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .act{display:flex;gap:6px}
+  .act button{padding:5px 10px;font-size:12px}
+  dialog{border:0;border-radius:16px;padding:0;max-width:520px;width:92%}
+  form{padding:18px;display:grid;gap:10px}
+  form h3{margin:0 0 4px}
+  label{font-size:12px;color:#6b7280;display:block;margin-bottom:3px}
+  input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .muted{color:#9aa3af;font-size:12px}
+  .err{color:#b91c1c;font-size:13px;min-height:18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ZORA · ADMIN</h1>
+  <input id="api"  placeholder="API URL (npr. http://localhost:4000)" value="http://localhost:4000">
+  <input id="key"  placeholder="API ključ (x-api-key)" type="password">
+  <button class="ghost" onclick="saveCfg();load()">Poveži</button>
+  <span id="ver" class="muted"></span>
+</header>
+
+<div class="wrap">
+  <div class="bar">
+    <button class="primary" onclick="openForm()">+ Nova lokacija</button>
+    <input id="filter" placeholder="Pretraga po imenu…" oninput="render()" style="flex:1;min-width:180px">
+    <button class="ghost" onclick="load()">Osveži</button>
+  </div>
+  <table>
+    <thead><tr><th>ID</th><th>Naziv</th><th>Kategorija</th><th>Ocena</th><th>Mesto</th><th></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="6" class="muted">Poveži se na API…</td></tr></tbody>
+  </table>
+</div>
+
+<dialog id="dlg">
+  <form id="frm" onsubmit="save(event)">
+    <h3 id="ftitle">Nova lokacija</h3>
+    <div class="err" id="ferr"></div>
+    <div class="row">
+      <div><label>ID *</label><input id="f_id" type="number" required></div>
+      <div><label>Kategorija *</label>
+        <select id="f_cat" required>
+          <option value="priroda">priroda</option><option value="istorija">istorija</option>
+          <option value="grad">grad</option><option value="manastir">manastir</option>
+        </select></div>
+    </div>
+    <div><label>Naziv *</label><input id="f_name" required></div>
+    <div class="row">
+      <div><label>Lat *</label><input id="f_lat" type="number" step="any" required></div>
+      <div><label>Lon *</label><input id="f_lon" type="number" step="any" required></div>
+    </div>
+    <div class="row">
+      <div><label>Ocena (rating)</label><input id="f_rating" type="number" step="0.1" min="0" max="5"></div>
+      <div><label>Mesto / adresa</label><input id="f_address"></div>
+    </div>
+    <div><label>Sezona</label><input id="f_season" placeholder="cela godina"></div>
+    <div><label>Opis</label><textarea id="f_desc" rows="3"></textarea></div>
+    <div><label>Foto URL (opciono)</label><input id="f_photo"></div>
+    <div class="row" style="margin-top:6px">
+      <button type="button" class="ghost" onclick="dlg.close()">Otkaži</button>
+      <button type="submit" class="primary">Sačuvaj</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  var DATA = [], EDIT_ID = null;
+  var $ = function(id){ return document.getElementById(id); };
+  function api(){ return $('api').value.replace(/\/+$/,''); }
+  function key(){ return $('key').value.trim(); }
+  function saveCfg(){ try{ localStorage.setItem('zora_admin',JSON.stringify({a:api(),k:key()})); }catch(e){} }
+  (function restore(){ try{ var c=JSON.parse(localStorage.getItem('zora_admin')||'{}'); if(c.a)$('api').value=c.a; if(c.k)$('key').value=c.k; }catch(e){} })();
+
+  function load(){
+    fetch(api()+'/places?status=all&limit=5000')
+      .then(function(r){ return r.json(); })
+      .then(function(d){ DATA=d.places||[]; $('ver').textContent='verzija sadržaja: v'+(d.version||'?')+' · '+DATA.length+' lokacija'; render(); })
+      .catch(function(){ $('rows').innerHTML='<tr><td colspan="6" class="err">Ne mogu da se povežem na API.</td></tr>'; });
+  }
+  var COL={priroda:'#2c6e49',istorija:'#b5532e',grad:'#C1121F',manastir:'#7a4fb5'};
+  function render(){
+    var q=($('filter').value||'').toLowerCase();
+    var rows=DATA.filter(function(p){ return !q || (p.name||'').toLowerCase().indexOf(q)>-1; });
+    $('rows').innerHTML = rows.length ? rows.map(function(p){
+      return '<tr><td>'+p.id+'</td><td><b>'+esc(p.name)+'</b></td>'+
+        '<td><span class="dot" style="background:'+(COL[p.cat]||'#999')+'"></span>'+p.cat+'</td>'+
+        '<td>'+(p.rating??'')+'</td><td>'+esc(p.address||'')+'</td>'+
+        '<td class="act"><button class="ghost" onclick="openForm('+p.id+')">Izmeni</button>'+
+        '<button class="ghost" onclick="del('+p.id+')">Obriši</button></td></tr>';
+    }).join('') : '<tr><td colspan="6" class="muted">Nema rezultata.</td></tr>';
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+
+  function openForm(id){
+    EDIT_ID = id!=null ? id : null;
+    $('ferr').textContent='';
+    if(EDIT_ID!=null){
+      var p=DATA.filter(function(x){return x.id===id;})[0]||{};
+      $('ftitle').textContent='Izmena: '+p.name;
+      $('f_id').value=p.id; $('f_id').disabled=true; $('f_cat').value=p.cat||'priroda';
+      $('f_name').value=p.name||''; $('f_lat').value=p.lat; $('f_lon').value=p.lon;
+      $('f_rating').value=p.rating??''; $('f_address').value=p.address||'';
+      $('f_season').value=p.season||''; $('f_desc').value=p.desc||''; $('f_photo').value=p.photo||'';
+    } else {
+      $('ftitle').textContent='Nova lokacija'; $('frm').reset(); $('f_id').disabled=false;
+      var maxId=DATA.reduce(function(m,p){return Math.max(m,p.id||0);},0); $('f_id').value=maxId+1;
+    }
+    $('dlg').showModal();
+  }
+
+  function save(e){
+    e.preventDefault();
+    var body={ id:Number($('f_id').value), name:$('f_name').value.trim(), cat:$('f_cat').value,
+      lat:Number($('f_lat').value), lon:Number($('f_lon').value),
+      rating:$('f_rating').value!==''?Number($('f_rating').value):0,
+      address:$('f_address').value.trim(), season:$('f_season').value.trim(),
+      desc:$('f_desc').value.trim(), photo:$('f_photo').value.trim()||undefined };
+    var url=api()+'/places'+(EDIT_ID!=null?'/'+EDIT_ID:'');
+    fetch(url,{ method:EDIT_ID!=null?'PUT':'POST',
+      headers:{'Content-Type':'application/json','x-api-key':key()}, body:JSON.stringify(body) })
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
+      .then(function(res){ if(!res.ok){ $('ferr').textContent=res.j.error||'Greška'; return; } $('dlg').close(); load(); })
+      .catch(function(){ $('ferr').textContent='Mrežna greška.'; });
+  }
+
+  function del(id){
+    if(!confirm('Arhiviraj lokaciju #'+id+'? (nestaje iz aplikacije, ostaje u bazi)')) return;
+    fetch(api()+'/places/'+id,{ method:'DELETE', headers:{'x-api-key':key()} })
+      .then(function(r){ return r.json(); }).then(function(){ load(); })
+      .catch(function(){ alert('Greška pri brisanju.'); });
+  }
+
+  if(key()) load();
+</script>
+</body>
+</html>

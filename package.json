@@ -1,0 +1,21 @@
+{
+  "name": "zora-api",
+  "version": "0.3.0",
+  "type": "module",
+  "description": "ZORA backend (Korak 3): nalozi + omiljeno/recenzije + delta sync",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "migrate": "node db/migrate.mjs",
+    "seed": "node db/seed.mjs",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.12.0"
+  }
+}
